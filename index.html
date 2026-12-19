@@ -40,7 +40,20 @@ button:disabled{opacity:.45;cursor:default}
 .undo button{color:var(--blue);border-color:#2c3d5c;white-space:nowrap}
 .center{text-align:center;color:var(--muted);font-size:15px;line-height:1.5}
 .status{text-align:center;color:var(--muted);font-size:13px;margin-top:12px;min-height:18px}
+.notif{margin-top:14px;font-size:13px;color:var(--muted);text-align:center;line-height:1.5}
+.notif button{color:var(--blue);border-color:#2c3d5c;margin-top:6px}
 .link{background:none;border:none;color:var(--muted);text-decoration:underline;font-size:13px;padding:4px}
+.direct{width:100%;margin-top:10px;padding:12px 8px;border:1px solid #245c34;border-radius:12px;color:var(--green);font-size:15px;font-weight:600;line-height:1.3}
+.direct small{display:block;font-weight:400;font-size:12px;opacity:.85;margin-top:2px}
+.progress{margin-top:14px;background:var(--card);border-radius:16px;padding:16px;font-size:14px}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.prow .lbl{color:var(--muted)}
+.seg{display:flex;gap:4px;background:#2a2a2a;border-radius:10px;padding:3px}
+.seg button{border:none;border-radius:8px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.seg button.sel{background:var(--text);color:var(--bg);font-weight:600}
+.bar{height:8px;border-radius:4px;background:#2a2a2a;overflow:hidden}
+.bar div{height:100%;background:var(--green);border-radius:4px}
+.small{font-size:12px;color:var(--muted);margin:8px 0 0;line-height:1.4}
 </style>
 </head>
 <body>
@@ -50,72 +63,15 @@ button:disabled{opacity:.45;cursor:default}
   <div id="status" class="status"></div>
   <div id="undo" class="undo" hidden><span id="undoText"></span><button id="btnUndo">Deshacer</button></div>
   <div id="notice"></div>
+  <div id="progress" class="progress" hidden></div>
+  <div id="notif" class="notif" hidden></div>
   <p class="center"><button class="link" id="btnLogout" hidden>Cerrar sesión</button></p>
 </main>
+<script src="core.js?v=5"></script>
 <script>
-// ===================== CONFIGURACIÓN =====================
-// Solo se cambia esta parte. Se pueden pegar los enlaces completos de Spotify.
-const CONFIG = {
-  CLIENT_ID:   '4ce329932af04641805da531a79ee449',
-  FILTRO_1:    '2rCSZGRNOleBZdyWVR9EY6',
-  FILTRO_2:    '5nj65loVC4yFJxKAUEEhXD',
-  PRINCIPAL_1: '4xZcjPolTzNt5LaY2jcBgr',
-  PRINCIPAL_2: '5qJ6h5uue2vhCitXHxDHvC',
-
-  // Playlists de artistas: si una canción de ese artista pasa a las principales,
-  // también se añade a su playlist. Una línea por artista, así:
-  // { artista: 'enlace del artista', playlist: 'enlace de su playlist' },
-  ARTISTAS: [
-    { artista: '7oh6gwRCYhambO8qcKh3T1', playlist: '78NvVYFECjVtHOIDZg996d' }, // Creo
-    { artista: '6GPIPA04mp4YwJJ27zXmln', playlist: '0ccWGHmeQ1tgY6pqLDPkzH' }, // Sui uzi
-    { artista: '1l2oLiukA9i5jEtIyNWIEP', playlist: '6ir4rzdxtJ9QSIiiq7c35a' }, // Carpenter Brut
-    { artista: '7gXb99Sf9nNmpNYeAgIQFG', playlist: '42GztZDRJEohjBT8n5wnKc' }, // Sub Urban
-    { artista: '2HOMW1liAxI3URnEq95SMS', playlist: '1chm9iPhU8VfdajpAZKtvy' }, // MISSIO
-    { artista: '2zJJIWKT0LiwdxcwW9RajQ', playlist: '4rxaCJ8ZYQiDq9JBRgqs7L' }, // Dax J
-    { artista: '5d1n0kBkkvnk1r5CnaWOWe', playlist: '1ctq3qEX7rtGiWup0oACuF' }, // asoookha
-    { artista: '0XS8JS8Q3wHpxMQQ49Tiyg', playlist: '3HoTdXL7nukEeOFry3D8De' }, // Marina and the Kats
-    { artista: '7xUEVAixJOG51xLGQvRCLH', playlist: '3hXlyoZdxIYmlI1YxzUVmP' }, // AZALI
-    { artista: '3eMRhrlKRHoJGeDEivWLjX', playlist: '0TCUxTY6SedvwBYkV3eD8m' }, // Lemkuuja
-    { artista: '2XjqKvB2Xz9IdyjWPIHaXi', playlist: '0Dr7LFrKWA6cBnliF9siD2' }, // Sheena Ringo
-    { artista: '6J7biCazzYhU3gM9j1wfid', playlist: '1O2A6fq4bDyEnikr4UnpHE' }, // Jamiroquai
-  ],
-  // true = solo cuenta el primer artista de la canción.
-  // false = cuenta cualquier artista que aparezca en la canción (colaboraciones incluidas).
-  SOLO_ARTISTA_PRINCIPAL: false
-};
-// =========================================================
-
-const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state playlist-read-private playlist-modify-private playlist-modify-public';
-const API = 'https://api.spotify.com/v1';
-const REDIRECT_URI = location.origin + location.pathname.replace(/index\.html$/, '');
-
-function toId(v, kind) {
-  const s = String(v || '').trim();
-  const m = s.match(new RegExp((kind || 'playlist') + '[/:]([A-Za-z0-9]{22})'));
-  if (m) return m[1];
-  return /^[A-Za-z0-9]{22}$/.test(s) ? s : null;
-}
-const P = { f1: toId(CONFIG.FILTRO_1), f2: toId(CONFIG.FILTRO_2), m1: toId(CONFIG.PRINCIPAL_1), m2: toId(CONFIG.PRINCIPAL_2) };
-const GENERIC = { f1: 'Filtro 1', f2: 'Filtro 2', m1: 'Principal 1', m2: 'Principal 2' };
-const configured = /^[A-Za-z0-9]{20,}$/.test(CONFIG.CLIENT_ID) && Object.values(P).every(Boolean);
-
-const ARTIST_MAP = [];
-const badArtistLines = [];
-(CONFIG.ARTISTAS || []).forEach((a, i) => {
-  const artist = toId(a && a.artista, 'artist');
-  const playlist = toId(a && a.playlist);
-  if (artist && playlist) ARTIST_MAP.push({ artist, playlist });
-  else badArtistLines.push(i + 1);
-});
-
-const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
-  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
-};
+// La configuración (Client ID, playlists y artistas) está en core.js.
 
 const $ = id => document.getElementById(id);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 function el(tag, props, ...kids) {
   const n = document.createElement(tag);
   Object.assign(n, props || {});
@@ -123,191 +79,13 @@ function el(tag, props, ...kids) {
   return n;
 }
 
-// ---------- Inicio de sesión (PKCE, sin contraseña ni secreto en el código) ----------
-class NeedLogin extends Error {}
-
-function b64url(bytes) {
-  let s = '';
-  bytes.forEach(b => { s += String.fromCharCode(b); });
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-function randomString(n) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  return Array.from(crypto.getRandomValues(new Uint8Array(n)), x => chars[x % chars.length]).join('');
-}
-async function login() {
-  const verifier = randomString(64);
-  const state = randomString(16);
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-  store.set('pkce', { verifier, state });
-  const params = new URLSearchParams({
-    response_type: 'code', client_id: CONFIG.CLIENT_ID, scope: SCOPES,
-    redirect_uri: REDIRECT_URI, state,
-    code_challenge_method: 'S256', code_challenge: b64url(new Uint8Array(digest))
-  });
-  location.assign('https://accounts.spotify.com/authorize?' + params);
-}
-async function tokenRequest(body) {
-  const r = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body)
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(data.error_description || data.error || ('Error ' + r.status)); e.auth = true; throw e; }
-  const prev = store.get('tok') || {};
-  const tok = {
-    access: data.access_token,
-    refresh: data.refresh_token || prev.refresh,
-    exp: Date.now() + (data.expires_in || 3600) * 1000,
-    scope: data.scope || prev.scope || (body.grant_type === 'authorization_code' ? SCOPES : '')
-  };
-  store.set('tok', tok);
-  return tok;
-}
-function hasAllScopes(tok) {
-  const have = String((tok && tok.scope) || '').split(' ');
-  return SCOPES.split(' ').every(s => have.includes(s));
-}
-async function handleRedirect() {
-  const q = new URLSearchParams(location.search);
-  if (!q.has('code') && !q.has('error')) return;
-  const saved = store.get('pkce');
-  store.del('pkce');
-  history.replaceState(null, '', REDIRECT_URI);
-  if (q.has('error')) throw new Error('No se completó la conexión con Spotify (' + q.get('error') + ').');
-  if (!saved || saved.state !== q.get('state')) throw new Error('La conexión no coincide. Toca "Conectar con Spotify" otra vez.');
-  await tokenRequest({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT_URI, client_id: CONFIG.CLIENT_ID, code_verifier: saved.verifier });
-}
-async function accessToken(force) {
-  const tok = store.get('tok');
-  if (!tok) throw new NeedLogin();
-  if (!force && tok.exp - 60000 > Date.now()) return tok.access;
-  if (!tok.refresh) { store.del('tok'); throw new NeedLogin(); }
-  try {
-    return (await tokenRequest({ grant_type: 'refresh_token', refresh_token: tok.refresh, client_id: CONFIG.CLIENT_ID })).access;
-  } catch (e) {
-    if (e.auth) { store.del('tok'); throw new NeedLogin(); }
-    throw new Error('No hay conexión con Spotify. Revisa tu internet.');
-  }
-}
-
-// ---------- Llamadas a Spotify ----------
-async function api(path, opts, retried) {
-  const { method = 'GET', body } = opts || {};
-  const t = await accessToken(retried);
-  const headers = { Authorization: 'Bearer ' + t };
-  if (body) headers['Content-Type'] = 'application/json';
-  let r;
-  try {
-    r = await fetch(path.startsWith('http') ? path : API + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  } catch (e) {
-    throw new Error('No hay conexión con Spotify. Revisa tu internet.');
-  }
-  if (r.status === 401 && !retried) return api(path, opts, true);
-  if (r.status === 204) return null;
-  const data = await r.json().catch(() => null);
-  if (!r.ok) {
-    const detail = data && data.error && data.error.message ? ' (' + data.error.message + ')' : '';
-    let e;
-    if (r.status === 429) e = new Error('Spotify pide esperar un momento antes de seguir. Intenta de nuevo en un rato.');
-    else if (r.status === 404) e = new Error('Spotify no encontró lo que se pidió' + detail + '.');
-    else if (r.status === 403) e = new Error('Spotify no permitió la acción' + detail + '.');
-    else e = new Error('Error de Spotify ' + r.status + detail + '.');
-    e.status = r.status;
-    throw e;
-  }
-  return data;
-}
-
-const names = {};
-const cache = {};
-
-async function meta(id) {
-  const d = await api('/playlists/' + id + '?fields=name,snapshot_id');
-  names[id] = d.name;
-  return d;
-}
-function nameOf(id) {
-  if (names[id]) return names[id];
-  for (const k of Object.keys(P)) if (P[k] === id) return GENERIC[k];
-  return 'la playlist del artista';
-}
-function label(k) { return nameOf(P[k]); }
-
-async function getUris(id) {
-  const { snapshot_id } = await meta(id);
-  if (cache[id] && cache[id].snap === snapshot_id) return cache[id].uris;
-  const uris = [];
-  let url = '/playlists/' + id + '/items?limit=100&additional_types=track,episode&fields=next,items(item(uri),track(uri))';
-  while (url) {
-    const d = await api(url);
-    for (const it of (d && d.items) || []) {
-      const o = it.item || it.track;
-      uris.push(o && o.uri ? o.uri : null);
-    }
-    url = d && d.next ? d.next : null;
-  }
-  cache[id] = { snap: snapshot_id, uris };
-  return uris;
-}
-async function addTo(id, uri, position) {
-  const d = await api('/playlists/' + id + '/items', { method: 'POST', body: { uris: [uri], position } });
-  if (cache[id]) { cache[id].uris.splice(position, 0, uri); cache[id].snap = d && d.snapshot_id; }
-}
-async function removeFrom(id, uri) {
-  const d = await api('/playlists/' + id + '/items', { method: 'DELETE', body: { items: [{ uri }] } });
-  if (cache[id]) { cache[id].uris = cache[id].uris.filter(u => u !== uri); cache[id].snap = d && d.snapshot_id; }
-}
-
-// ---------- Modo aleatorio ----------
-// Al cambiar la playlist que está sonando, Spotify puede apagar el modo aleatorio.
-// Esto revisa un par de veces y lo deja como estaba antes de la acción.
-async function keepShuffle(was) {
-  if (was !== true && was !== false) return;
-  try {
-    for (const ms of [1200, 2500]) {
-      await sleep(ms);
-      const s = await api('/me/player');
-      if (!s) return;
-      if (!!s.shuffle_state !== was) await api('/me/player/shuffle?state=' + was, { method: 'PUT' });
-    }
-    if (current) { current.shuffle = was; if (!busy) render(); }
-  } catch (e) {
-    if (e instanceof NeedLogin) return;
-    setNotice('warn', ['No se pudo mantener el modo aleatorio. ' + (e.message || '')]);
-  }
-}
-async function shuffleNow() {
-  try { const s = await api('/me/player'); return s ? !!s.shuffle_state : null; }
-  catch (e) { return null; }
-}
-
-// ---------- Estado ----------
 let current = null;
 let busy = false;
-let lastAction = store.get('last');
-if (lastAction && Array.isArray(lastAction.added)) lastAction.added = lastAction.added.map(x => P[x] || x);
-
-function pickImg(it) {
-  const imgs = (it.album && it.album.images) || it.images || [];
-  return (imgs[1] || imgs[0] || {}).url || '';
-}
-function describe(a) {
-  const n = '"' + a.name + '"';
-  if (a.source === 'f1') return a.kind === 'keep' ? 'Pasaste ' + n + ' a ' + label('f2') : 'Sacaste ' + n + ' de ' + label('f1');
-  if (a.kind !== 'keep') return 'Sacaste ' + n + ' de ' + label('f2');
-  const extra = (a.added || []).filter(id => id !== P.m1 && id !== P.m2).map(nameOf);
-  return 'Pasaste ' + n + ' a las principales' + (extra.length ? ' y a ' + extra.join(' y ') : '');
-}
-function artistTargets(c) {
-  const ids = CONFIG.SOLO_ARTISTA_PRINCIPAL ? c.artistIds.slice(0, 1) : c.artistIds;
-  const out = [];
-  for (const m of ARTIST_MAP) {
-    if (ids.includes(m.artist) && !out.includes(m.playlist) && m.playlist !== P.m1 && m.playlist !== P.m2) out.push(m.playlist);
-  }
-  return out;
-}
+let lastAction = null;
+let swReg = null;
+let counts = null;
+let day = null;
+let metaKey = 'ene17';
 
 function setNotice(kind, lines) {
   const box = $('notice');
@@ -320,8 +98,62 @@ function setNotice(kind, lines) {
 function setStatus(t) { $('status').textContent = t || ''; }
 
 function handleErr(e) {
-  if (e instanceof NeedLogin) { renderLogin('Tu sesión con Spotify venció. Conéctate otra vez.'); return; }
+  if (e instanceof NeedLogin) {
+    renderLogin('Tu sesión con Spotify venció. Conéctate otra vez.');
+    syncNotification({ login: true });
+    return;
+  }
   setNotice('err', [e.message || String(e)]);
+}
+
+// ---------- Notificación ----------
+async function setupNotifications() {
+  if (!('serviceWorker' in navigator) || !('Notification' in window)) {
+    showNotifInfo('Este navegador no permite la notificación.');
+    return;
+  }
+  try {
+    await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    swReg = await navigator.serviceWorker.ready;
+  } catch (e) {
+    showNotifInfo('No se pudo activar la notificación. ' + (e.message || ''));
+    return;
+  }
+  navigator.serviceWorker.addEventListener('message', ev => {
+    if (ev.data && ev.data.type === 'changed') refresh({ fromNotification: true });
+  });
+  if (Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch (e) {}
+  }
+  updateNotifInfo();
+}
+function showNotifInfo(text, button) {
+  const box = $('notif');
+  box.replaceChildren(el('span', { textContent: text }));
+  if (button) { box.append(el('br'), button); }
+  box.hidden = false;
+}
+function updateNotifInfo() {
+  if (!swReg) return;
+  if (Notification.permission === 'granted') { $('notif').hidden = true; syncNotification(); return; }
+  if (Notification.permission === 'denied') {
+    showNotifInfo('Las notificaciones están bloqueadas para esta página. Actívalas en la configuración del sitio en tu navegador y recarga la página.');
+    return;
+  }
+  const b = el('button', { textContent: 'Activar notificación' });
+  b.onclick = async () => { try { await Notification.requestPermission(); } catch (e) {} updateNotifInfo(); };
+  showNotifInfo('Para usar los botones desde la barra de notificaciones:', b);
+}
+async function syncNotification(opts, lines) {
+  if (!swReg || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const n = buildNotification(current, lastAction, lines || [], opts);
+    await swReg.showNotification(n.title, n.options);
+  } catch (e) {}
+}
+async function closeNotification() {
+  if (!swReg) return;
+  try { (await swReg.getNotifications({ tag: NOTIF_TAG })).forEach(n => n.close()); } catch (e) {}
 }
 
 // ---------- Pantallas ----------
@@ -344,14 +176,46 @@ function renderLogin(msg) {
   $('btnRefresh').hidden = true;
   $('btnLogout').hidden = true;
   $('undo').hidden = true;
+  $('progress').hidden = true;
   $('where').textContent = 'Filtro de canciones';
   const b = el('button', { className: 'primary', textContent: 'Conectar con Spotify' });
-  b.onclick = () => login().catch(handleErr);
+  b.onclick = async () => { try { location.assign(await buildLoginUrl()); } catch (e) { handleErr(e); } };
   $('view').replaceChildren(el('div', { className: 'card' },
     el('p', { className: 'center', textContent: msg || 'Conecta tu cuenta de Spotify para empezar.' }), b));
 }
 
+function renderProgress() {
+  const box = $('progress');
+  if (!counts || !day) { box.hidden = true; return; }
+  box.hidden = false;
+  const seg = el('div', { className: 'seg' });
+  for (const k of Object.keys(METAS)) {
+    const b = el('button', { textContent: METAS[k].label, className: k === metaKey ? 'sel' : '' });
+    b.onclick = async () => { metaKey = k; await kv.set('meta', k); renderProgress(); };
+    seg.append(b);
+  }
+  const { left, target } = dailyTarget(day, metaKey);
+  const rows = [
+    el('div', { className: 'prow' }, el('span', { className: 'lbl', textContent: 'Quedan' }),
+      el('span', { textContent: 'Filtro 1: ' + counts.f1 + ' · Filtro 2: ' + counts.f2 })),
+    el('div', { className: 'prow' }, el('span', { className: 'lbl', textContent: 'Terminar el' }), seg)
+  ];
+  if (target === null) {
+    rows.push(el('p', { className: 'small', textContent: 'Esa fecha ya pasó. Elige otra.' }));
+  } else {
+    const pct = Math.min(100, Math.round(100 * day.done / Math.max(1, target)));
+    const bar = el('div', { className: 'bar' }, el('div', { style: 'width:' + pct + '%' }));
+    rows.push(
+      el('div', { className: 'prow' }, el('span', { className: 'lbl', textContent: 'Hoy' }),
+        el('span', { textContent: day.done + ' de ' + target + (target === 1 ? ' canción' : ' canciones') + (day.done >= target ? ' · meta cumplida' : '') })),
+      bar,
+      el('p', { className: 'small', textContent: (left === 1 ? 'Hoy es el último día.' : 'Faltan ' + left + ' días contando hoy.') + ' La meta de hoy se calculó con lo que había al empezar el día.' }));
+  }
+  box.replaceChildren(...rows);
+}
+
 function render() {
+  renderProgress();
   $('btnRefresh').hidden = false;
   $('btnLogout').hidden = false;
   const view = $('view');
@@ -389,7 +253,7 @@ function render() {
     card.append(el('div', { className: 'msg warn', textContent: 'Esto solo funciona con canciones de Spotify (no con podcasts ni archivos locales). No se movió nada.' }));
   } else if (!c.source) {
     card.append(el('div', { className: 'msg warn', textContent: 'No estás reproduciendo desde ' + label('f1') + ' ni desde ' + label('f2') + ', así que esta canción no se va a mover.' }));
-  } else if (lastAction && !lastAction.undone && lastAction.uri === c.uri) {
+  } else if (isDecided(c, lastAction)) {
     card.append(el('div', { className: 'msg ok', textContent: 'Ya decidiste sobre esta canción. Cuando quieras, pasa a la siguiente.' }));
   } else {
     const isF1 = c.source === 'f1';
@@ -398,42 +262,42 @@ function render() {
     no.onclick = () => act('drop');
     yes.onclick = () => act('keep');
     card.append(el('div', { className: 'actions' }, no, yes));
+    if (isF1) {
+      const direct = el('button', { className: 'direct', disabled: busy }, 'Directo a las principales', el('small', { textContent: 'sin pasar por ' + label('f2') }));
+      direct.onclick = () => act('direct');
+      card.append(direct);
+    }
   }
   view.replaceChildren(card);
 }
 
-async function refresh() {
+// ---------- Acciones ----------
+async function refresh(opts) {
+  opts = opts || {};
   if (busy) return;
   busy = true;
   setStatus('Buscando qué está sonando…');
   try {
-    const d = await api('/me/player?additional_types=track,episode');
-    if (!d || !d.item) {
-      current = null;
-    } else {
-      const it = d.item;
-      const ctxId = d.context && d.context.type === 'playlist' ? toId(d.context.uri) : null;
-      current = {
-        uri: it.uri,
-        name: it.name,
-        artists: (it.artists || []).map(a => a.name).join(', ') || (it.show && it.show.name) || '',
-        artistIds: (it.artists || []).map(a => a.id).filter(Boolean),
-        img: pickImg(it),
-        type: d.currently_playing_type || it.type,
-        local: !!it.is_local || String(it.uri).startsWith('spotify:local:'),
-        source: ctxId === P.f1 ? 'f1' : ctxId === P.f2 ? 'f2' : null,
-        shuffle: !!d.shuffle_state,
-        playing: !!d.is_playing
-      };
-    }
+    lastAction = await getLast();
+    const res = await Promise.all([getCurrent(), filterCounts()]);
+    current = res[0];
+    counts = res[1];
+    day = await ensureDay(counts);
+    metaKey = await getMeta();
     if ($('notice').querySelector('.err')) setNotice();
   } catch (e) {
+    busy = false;
+    setStatus();
     handleErr(e);
-    if (e instanceof NeedLogin) { busy = false; setStatus(); return; }
+    if (e instanceof NeedLogin) return;
+    render();
+    return;
   }
   busy = false;
   setStatus();
   render();
+  // Si el cambio vino de la notificación, ella ya se actualizó sola.
+  if (!opts.fromNotification) syncNotification();
 }
 
 async function player(cmd) {
@@ -454,102 +318,105 @@ async function player(cmd) {
   await refresh();
 }
 
+async function reloadCounts() {
+  try { counts = await filterCounts(); day = await ensureDay(counts); } catch (e) {}
+}
+
 async function act(kind) {
   if (busy || !current || !current.source) return;
   const c = current;
-  const src = P[c.source];
   busy = true;
   render();
   setStatus('Guardando…');
-  const notes = [];
   const shuffleWas = await shuffleNow();
+  let notes = [];
   try {
-    const srcUris = await getUris(src);
-    const index = srcUris.indexOf(c.uri);
-    if (index < 0) throw new Error('"' + c.name + '" ya no está en ' + label(c.source) + '. Toca Actualizar.');
-    const added = [];
-    if (kind === 'keep') {
-      const targets = c.source === 'f1' ? [P.f2] : [P.m1, P.m2];
-      for (const id of targets) {
-        const uris = await getUris(id);
-        if (uris.includes(c.uri)) notes.push('Ya estaba en ' + nameOf(id) + ', así que no se añadió otra vez.');
-        else { await addTo(id, c.uri, 0); added.push(id); }
-      }
-      // Playlists de artistas: si una falla, se avisa pero la aprobación sigue.
-      if (c.source === 'f2') {
-        for (const id of artistTargets(c)) {
-          try {
-            const uris = await getUris(id);
-            if (uris.includes(c.uri)) notes.push('Ya estaba en ' + nameOf(id) + ', así que no se añadió otra vez.');
-            else { await addTo(id, c.uri, 0); added.push(id); }
-          } catch (e) {
-            if (e instanceof NeedLogin) throw e;
-            notes.push('No se pudo añadir a ' + nameOf(id) + '. ' + (e.message || ''));
-          }
-        }
-      }
-    }
-    // Se quita de la playlist de origen solo después de añadirla a las de destino.
-    await removeFrom(src, c.uri);
-    lastAction = { kind, uri: c.uri, name: c.name, source: c.source, index, added, undone: false };
-    store.set('last', lastAction);
+    const res = await decide(c, kind);
+    lastAction = res.last;
+    notes = res.notes;
     setNotice(notes.length ? 'warn' : 'ok', [describe(lastAction) + '.'].concat(notes));
+    await reloadCounts();
   } catch (e) {
     handleErr(e);
   }
   busy = false;
   setStatus();
   render();
-  keepShuffle(shuffleWas);
+  syncNotification(null, notes);
+  const warn = await keepShuffle(shuffleWas);
+  if (warn) setNotice('warn', [warn]);
+  else if (current && shuffleWas !== null && !busy) { current.shuffle = shuffleWas; render(); }
 }
 
 async function undo() {
-  const a = lastAction;
-  if (busy || !a || a.undone) return;
+  if (busy || !lastAction || lastAction.undone) return;
   busy = true;
   render();
   setStatus('Deshaciendo…');
   const shuffleWas = await shuffleNow();
+  let msg = null;
   try {
-    for (const id of a.added) await removeFrom(id, a.uri);
-    const uris = await getUris(P[a.source]);
-    if (!uris.includes(a.uri)) await addTo(P[a.source], a.uri, Math.min(a.index, uris.length));
-    a.undone = true;
-    store.set('last', a);
-    const from = a.added.length ? ' y salió de ' + a.added.map(nameOf).join(' y ') : '';
-    setNotice('ok', ['Deshecho: "' + a.name + '" volvió a ' + label(a.source) + from + '.']);
+    msg = await undoLast();
+    lastAction = await getLast();
+    if (msg) setNotice('ok', [msg]);
+    await reloadCounts();
   } catch (e) {
     handleErr(e);
   }
   busy = false;
   setStatus();
   render();
-  keepShuffle(shuffleWas);
+  syncNotification(null, msg ? [msg] : []);
+  const warn = await keepShuffle(shuffleWas);
+  if (warn) setNotice('warn', [warn]);
+  else if (current && shuffleWas !== null && !busy) { current.shuffle = shuffleWas; render(); }
 }
 
 // ---------- Arranque ----------
 $('btnRefresh').onclick = () => refresh();
 $('btnUndo').onclick = () => undo();
-$('btnLogout').onclick = () => {
-  store.del('tok'); store.del('last'); lastAction = null; current = null;
+$('btnLogout').onclick = async () => {
+  await kv.del('tok'); await kv.del('last');
+  lastAction = null; current = null;
   setNotice();
+  closeNotification();
   renderLogin('Cerraste la sesión.');
 };
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && configured && store.get('tok')) refresh();
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && configured && await kv.get('tok')) refresh();
 });
+
+// Las versiones anteriores guardaban la sesión en otro lugar; se pasa aquí para no pedir conectar otra vez.
+async function migrateOldStorage() {
+  try {
+    for (const k of ['tok', 'last']) {
+      const old = localStorage.getItem(k);
+      if (old && !(await kv.get(k))) await kv.set(k, JSON.parse(old));
+      localStorage.removeItem(k);
+    }
+    localStorage.removeItem('pkce');
+  } catch (e) {}
+}
 
 async function init() {
   if (!configured) {
     $('view').replaceChildren(el('div', { className: 'card' },
-      el('p', { className: 'center', textContent: 'Falta configurar el Client ID y los enlaces de las playlists al inicio del código.' })));
+      el('p', { className: 'center', textContent: 'Falta configurar el Client ID y los enlaces de las playlists al inicio de core.js.' })));
     return;
   }
-  try { await handleRedirect(); } catch (e) { setNotice('err', [e.message]); }
-  const tok = store.get('tok');
+  await migrateOldStorage();
+  const q = new URLSearchParams(location.search);
+  if (q.has('code') || q.has('error')) {
+    history.replaceState(null, '', REDIRECT_URI);
+    try {
+      if (q.has('error')) throw new Error('No se completó la conexión con Spotify (' + q.get('error') + ').');
+      await exchangeCode(q.get('code'), q.get('state'));
+    } catch (e) { setNotice('err', [e.message]); }
+  }
+  const tok = await kv.get('tok');
   if (!tok) { renderLogin(); return; }
   if (!hasAllScopes(tok)) {
-    store.del('tok');
+    await kv.del('tok');
     renderLogin('La página tiene funciones nuevas. Conéctate otra vez con Spotify para aceptar los permisos nuevos.');
     return;
   }
@@ -566,6 +433,7 @@ async function init() {
   } catch (e) { handleErr(e); if (e instanceof NeedLogin) return; }
   if (warnings.length) setNotice('warn', warnings);
   await refresh();
+  setupNotifications();
   // Revisa las playlists de artistas después de mostrar la canción, para no hacer esperar.
   const results = await Promise.allSettled(ARTIST_MAP.map(m => meta(m.playlist)));
   const failed = results.filter(r => r.status === 'rejected' && !(r.reason instanceof NeedLogin)).length;
